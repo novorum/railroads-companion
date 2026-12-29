@@ -1,5 +1,5 @@
 #[cfg(not(windows))]
-compile_error!("Railroads Companion supports Windows only.");
+compile_error!("Railroad Patcher supports Windows only.");
 
 pub mod launcher;
 pub mod patch;

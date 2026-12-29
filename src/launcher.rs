@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const STEAM_APP_ID: u32 = 7600;
-pub const BACKUP_FILE_NAME: &str = "RailRoads.exe.railroads-companion-backup";
+pub const BACKUP_FILE_NAME: &str = "RailRoads.exe.railroad-patcher-backup";
+const COMPATIBILITY_BACKUP_FILE_NAME: &str = "RailRoads.exe.railroads-companion-backup";
 
 #[derive(Clone, Debug)]
 pub struct InstallationStatus {
@@ -101,6 +102,14 @@ fn inspect_installation_with_baseline(
     Ok(read_installation(game_dir, expected_size, expected_hash)?.status)
 }
 
+fn read_optional(path: &Path) -> Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(data) => Ok(Some(data)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
 fn read_installation(
     game_dir: &Path,
     expected_size: usize,
@@ -108,13 +117,23 @@ fn read_installation(
 ) -> Result<Installation> {
     let game_dir = validate_game_dir(game_dir)?;
     let executable = game_dir.join("RailRoads.exe");
-    let backup = game_dir.join(BACKUP_FILE_NAME);
+    let current_backup = game_dir.join(BACKUP_FILE_NAME);
+    let compatibility_backup = game_dir.join(COMPATIBILITY_BACKUP_FILE_NAME);
     let current = fs::read(&executable)?;
     let current_sha256 = sha256_hex(&current);
-    let backup_data = match fs::read(&backup) {
-        Ok(data) => Some(data),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error.into()),
+    let current_data = read_optional(&current_backup)?;
+    let compatibility_data = read_optional(&compatibility_backup)?;
+    let (backup, backup_data) = match (current_data, compatibility_data) {
+        (Some(_), Some(_)) => {
+            return Err(Error::InvalidOutput(format!(
+                "both {} and {} exist; no files were changed. Remove the duplicate backup manually before continuing",
+                current_backup.display(),
+                compatibility_backup.display()
+            )));
+        }
+        (Some(data), None) => (current_backup, Some(data)),
+        (None, Some(data)) => (compatibility_backup, Some(data)),
+        (None, None) => (current_backup, None),
     };
     let backup_exists = backup_data.is_some();
     let backup_sha256 = backup_data.as_ref().map(|data| sha256_hex(data));
@@ -509,7 +528,7 @@ mod tests {
     #[test]
     fn patch_file_rejects_overwriting_the_input() {
         let root = std::env::temp_dir().join(format!(
-            "railroads-companion-test-{}-{}",
+            "railroad-patcher-test-{}-{}",
             std::process::id(),
             line!()
         ));
@@ -525,7 +544,7 @@ mod tests {
     #[test]
     fn atomic_write_replaces_an_existing_file() {
         let root = std::env::temp_dir().join(format!(
-            "railroads-companion-test-{}-{}",
+            "railroad-patcher-test-{}-{}",
             std::process::id(),
             line!()
         ));
@@ -556,7 +575,7 @@ mod tests {
     #[test]
     fn apply_creates_backup_and_selection_changes_revert_independently() {
         let root = std::env::temp_dir().join(format!(
-            "railroads-companion-test-{}-{}",
+            "railroad-patcher-test-{}-{}",
             std::process::id(),
             line!()
         ));
@@ -594,7 +613,7 @@ mod tests {
     #[test]
     fn every_selection_can_be_reverted_from_the_fully_patched_state() {
         let root = std::env::temp_dir().join(format!(
-            "railroads-companion-test-{}-{}",
+            "railroad-patcher-test-{}-{}",
             std::process::id(),
             line!()
         ));
@@ -625,7 +644,7 @@ mod tests {
     #[test]
     fn unknown_current_executable_is_never_overwritten() {
         let root = std::env::temp_dir().join(format!(
-            "railroads-companion-test-{}-{}",
+            "railroad-patcher-test-{}-{}",
             std::process::id(),
             line!()
         ));
@@ -649,7 +668,7 @@ mod tests {
     #[test]
     fn invalid_backup_is_not_replaced() {
         let root = std::env::temp_dir().join(format!(
-            "railroads-companion-test-{}-{}",
+            "railroad-patcher-test-{}-{}",
             std::process::id(),
             line!()
         ));
@@ -669,7 +688,7 @@ mod tests {
     #[test]
     fn restore_without_backup_is_a_noop_only_for_the_pristine_original() {
         let root = std::env::temp_dir().join(format!(
-            "railroads-companion-test-{}-{}",
+            "railroad-patcher-test-{}-{}",
             std::process::id(),
             line!()
         ));
@@ -678,6 +697,58 @@ mod tests {
         assert!(!report.changed);
         assert!(!report.backup_created);
         assert_eq!(fs::read(root.join("RailRoads.exe")).unwrap(), original);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn compatibility_backup_is_used_without_being_rewritten() {
+        let root = std::env::temp_dir().join(format!(
+            "railroad-patcher-test-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        let (original, hash) = installation(&root);
+        let backup = fs::canonicalize(&root)
+            .unwrap()
+            .join(COMPATIBILITY_BACKUP_FILE_NAME);
+        fs::write(&backup, &original).unwrap();
+        let selection = PatchSelection::NONE.with(crate::patch::PatchModule::Laa, true);
+
+        let report = apply_fixture(&root, &original, &hash, selection);
+        assert!(!report.backup_created);
+        assert_eq!(report.backup, backup);
+        assert_eq!(fs::read(&backup).unwrap(), original);
+        assert_eq!(
+            fs::read(root.join("RailRoads.exe")).unwrap(),
+            apply_selection_with_baseline(&original, selection, original.len(), &hash).unwrap()
+        );
+
+        let restored = restore_original_with_baseline(&root, original.len(), &hash).unwrap();
+        assert!(restored.changed);
+        assert_eq!(fs::read(root.join("RailRoads.exe")).unwrap(), original);
+        assert_eq!(fs::read(&backup).unwrap(), original);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn duplicate_backup_names_are_refused() {
+        let root = std::env::temp_dir().join(format!(
+            "railroad-patcher-test-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        let (original, hash) = installation(&root);
+        let current_backup = root.join(BACKUP_FILE_NAME);
+        let compatibility_backup = root.join(COMPATIBILITY_BACKUP_FILE_NAME);
+        fs::write(&current_backup, &original).unwrap();
+        fs::write(&compatibility_backup, &original).unwrap();
+
+        assert!(
+            apply_patches_with_baseline(&root, PatchSelection::ALL, original.len(), &hash).is_err()
+        );
+        assert_eq!(fs::read(root.join("RailRoads.exe")).unwrap(), original);
+        assert_eq!(fs::read(current_backup).unwrap(), original);
+        assert_eq!(fs::read(compatibility_backup).unwrap(), original);
         fs::remove_dir_all(root).unwrap();
     }
 }

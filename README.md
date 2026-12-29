@@ -1,8 +1,6 @@
-# Railroads Companion
+# Railroad Patcher
 
 A lightweight, native Windows patcher for *Sid Meier's Railroads!* with a verified backup, independently selectable fixes, and a non-elevated game launcher.
-
-> **Early draft:** the patch engine is verified against the supported Steam executable, including all eight patch combinations. The Win32 interface and in-place replacement still require on-device Windows 11 testing. Experimental patches have not been runtime-validated, and a successful process launch does not prove that the game starts correctly.
 
 ## Current features
 
@@ -19,7 +17,7 @@ A lightweight, native Windows patcher for *Sid Meier's Railroads!* with a verifi
 The patcher updates `RailRoads.exe` in place. Its backup is stored beside the executable as:
 
 ```text
-RailRoads.exe.railroads-companion-backup
+RailRoads.exe.railroad-patcher-backup
 ```
 
 Existing backups are never overwritten. Unknown executables and invalid backups block modification. Close the game before applying or restoring patches.
@@ -47,7 +45,7 @@ Install stable Rust on Windows, then run:
 cargo build --release --locked
 ```
 
-The executable is created at `target\release\railroads-companion.exe`. Double-click it to open the native patcher. Start Steam first for automatic detection, or enter the game folder manually.
+The executable is created at `target\release\railroad-patcher.exe`. Double-click it to open the native patcher. Start Steam first for automatic detection, or enter the game folder manually.
 
 1. Choose **Detect Steam** or enter the folder containing `RailRoads.exe`, then choose **Refresh**.
 2. Select patches individually. Experimental selections display a warning and require confirmation.
@@ -62,16 +60,14 @@ Maintainers can run the **Release** workflow manually from GitHub Actions to pro
 ## Command-line usage
 
 ```text
-railroads-companion inspect <RailRoads.exe>
-railroads-companion status <game-folder>
-railroads-companion apply <game-folder> --patch <name> [--patch <name> ...]
-railroads-companion apply <game-folder> --profile <name>
-railroads-companion restore <game-folder>
-railroads-companion launch <game-folder>
-railroads-companion patch <input.exe> <output.exe> [--profile <name>]
+railroad-patcher inspect <RailRoads.exe>
+railroad-patcher status <game-folder>
+railroad-patcher apply <game-folder> --patch <name> [--patch <name> ...]
+railroad-patcher restore <game-folder>
+railroad-patcher launch <game-folder>
 ```
 
-`apply` regenerates the requested combination from the verified pristine backup; it does not incrementally modify an already patched executable. At least one `--patch` or one `--profile` is required. Use `restore` to remove all patches. The legacy `patch` command remains non-destructive and writes a separate output file.
+`apply` regenerates the requested combination from the verified pristine backup; it does not incrementally modify an already patched executable. At least one `--patch` is required. Use `restore` to remove all patches.
 
 ### Independent patches
 
@@ -81,20 +77,11 @@ railroads-companion patch <input.exe> <output.exe> [--profile <name>]
 | `memory-threshold`  | Experimental | Changes three reaper threshold branches while preserving the original allocator |
 | `ripple-cleanup`    | Experimental | Cleans up existing bridge ripple effects before rebuilding track visuals        |
 
-### Legacy profiles
-
-| Profile            | Equivalent independent selection | Status       |
-| ------------------ | -------------------------------- | ------------ |
-| `laa`              | `laa`                            | Patch engine |
-| `memory-threshold` | `laa` + `memory-threshold`       | Experimental |
-| `ripple-cleanup`   | `laa` + `ripple-cleanup`         | Experimental |
-| `combined`         | All three patches                | Experimental |
-
-The legacy profiles preserve their original hashes. The GUI and `--patch` options allow each module to be enabled without implicitly enabling LAA.
+The GUI and `--patch` options allow each module to be enabled independently without implicitly enabling LAA.
 
 ## Validation status
 
-Automated tests cover synthetic PE files, backup creation, unknown-executable and invalid-backup refusal, independent selection changes, restoration, and all eight patch combinations. The optional real-binary test verifies the supported Steam executable, legacy hashes, PE checksums, LAA flags, detection, and exact restoration to the pristine bytes.
+Automated tests cover synthetic PE files, backup creation, unknown-executable and invalid-backup refusal, independent selection changes, restoration, and all eight patch combinations. The optional real-binary test verifies the supported Steam executable, expected output hashes, PE checksums, LAA flags, detection, and exact restoration to the pristine bytes.
 
 Windows CI runs formatting, Clippy, tests, and a release build. These checks do not prove Windows GUI behavior, DLL/asset resolution, game startup, or runtime stability. See [the testing guide](docs/testing.md) for the required on-device playtest and [the reverse-engineering notes](docs/reverse-engineering.md) for patch sites and verified hashes.
 
@@ -109,4 +96,4 @@ cargo test --locked
 cargo build --release --locked
 ```
 
-Windows is the only supported target; non-Windows builds are rejected explicitly. Release artifacts contain only the companion executable and its checksum, not game executables or assets. Do not commit game binaries, archives, test output, or crash dumps.
+Windows is the only supported target; non-Windows builds are rejected explicitly. Release artifacts contain only the patcher executable and its checksum, not game executables or assets. Do not commit game binaries, archives, test output, or crash dumps.

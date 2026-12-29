@@ -1,15 +1,15 @@
 #![windows_subsystem = "windows"]
 
 #[cfg(not(windows))]
-compile_error!("Railroads Companion supports Windows only.");
+compile_error!("Railroad Patcher supports Windows only.");
 
 mod windows_gui;
 
-use railroads_companion::launcher::{
+use railroad_patcher::launcher::{
     apply_patches, inspect_installation, launch_game, patch_file, restore_original, PatchReport,
 };
-use railroads_companion::patch::{inspect_executable, PatchModule, PatchProfile, PatchSelection};
-use railroads_companion::{Error, Result};
+use railroad_patcher::patch::{inspect_executable, PatchModule, PatchProfile, PatchSelection};
+use railroad_patcher::{Error, Result};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -53,7 +53,7 @@ fn run() -> Result<()> {
             Ok(())
         }
         _ => Err(Error::InvalidArgument(format!(
-            "unknown command {command:?}; run railroads-companion help"
+            "unknown command {command:?}; run railroad-patcher help"
         ))),
     }
 }
@@ -258,16 +258,16 @@ fn require_length(args: &[OsString], expected: usize, usage: &str) -> Result<()>
 }
 
 fn print_help() {
-    println!("Railroads Companion {}", env!("CARGO_PKG_VERSION"));
+    println!("Railroad Patcher {}", env!("CARGO_PKG_VERSION"));
     println!();
     println!("Usage:");
-    println!("  railroads-companion inspect <RailRoads.exe>");
-    println!("  railroads-companion status <game-folder>");
-    println!("  railroads-companion apply <game-folder> --patch <name> [--patch <name> ...]");
-    println!("  railroads-companion apply <game-folder> --profile <name>");
-    println!("  railroads-companion restore <game-folder>");
-    println!("  railroads-companion launch <game-folder>");
-    println!("  railroads-companion patch <input.exe> <output.exe> [--profile <name>]");
+    println!("  railroad-patcher inspect <RailRoads.exe>");
+    println!("  railroad-patcher status <game-folder>");
+    println!("  railroad-patcher apply <game-folder> --patch <name> [--patch <name> ...]");
+    println!("  railroad-patcher apply <game-folder> --profile <name>");
+    println!("  railroad-patcher restore <game-folder>");
+    println!("  railroad-patcher launch <game-folder>");
+    println!("  railroad-patcher patch <input.exe> <output.exe> [--profile <name>]");
     println!();
     println!("Patches (can be enabled independently):");
     for module in PatchModule::ALL {

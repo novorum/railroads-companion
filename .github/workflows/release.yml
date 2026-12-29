@@ -29,20 +29,20 @@ jobs:
         id: package
         shell: pwsh
         run: |
-          $exe = "target\release\railroads-companion.exe"
+          $exe = "target\release\railroad-patcher.exe"
           $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
-          "$hash  railroads-companion.exe" | Set-Content -Encoding ascii "railroads-companion.exe.sha256"
+          "$hash  railroad-patcher.exe" | Set-Content -Encoding ascii "railroad-patcher.exe.sha256"
           $safeName = $env:GITHUB_REF_NAME -replace '[^A-Za-z0-9._-]', '-'
-          "artifact_name=railroads-companion-$safeName" >> $env:GITHUB_OUTPUT
+          "artifact_name=railroad-patcher-$safeName" >> $env:GITHUB_OUTPUT
           $notes = @"
-          # Railroads Companion $env:GITHUB_REF_NAME
+          # Railroad Patcher $env:GITHUB_REF_NAME
 
           Early experimental Windows release. The patch engine is reproducible for all eight independent selections, but the GUI, in-place replacement, game startup, and experimental patches still require on-device Windows 11 validation.
 
           ## Files
 
-          - railroads-companion.exe — native Windows patcher and launcher
-          - railroads-companion.exe.sha256 — SHA-256 checksum
+          - railroad-patcher.exe — native Windows patcher and launcher
+          - railroad-patcher.exe.sha256 — SHA-256 checksum
 
           ## Validation
 
@@ -59,8 +59,8 @@ jobs:
         with:
           name: ${{ steps.package.outputs.artifact_name }}
           path: |
-            target/release/railroads-companion.exe
-            railroads-companion.exe.sha256
+            target/release/railroad-patcher.exe
+            railroad-patcher.exe.sha256
           if-no-files-found: error
           retention-days: 14
 
@@ -71,8 +71,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create $env:GITHUB_REF_NAME `
-            target/release/railroads-companion.exe `
-            railroads-companion.exe.sha256 `
+            target/release/railroad-patcher.exe `
+            railroad-patcher.exe.sha256 `
             --notes-file release-notes.md `
             --prerelease `
             --verify-tag

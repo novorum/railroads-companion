@@ -1,6 +1,6 @@
 # Testing guide
 
-Railroads Companion supports Windows only. Run the automated checks on Windows with stable Rust:
+Railroad Patcher supports Windows only. Run the automated checks on Windows with stable Rust:
 
 ```powershell
 cargo fmt --check
@@ -13,14 +13,14 @@ The default suite uses synthetic PE fixtures and does not need game files. It co
 
 ## Verified Steam executable test
 
-Set `RAILROADS_TEST_ORIGINAL` to a legal copy of the supported pristine executable, then run:
+Set `RAILROAD_PATCHER_TEST_ORIGINAL` to a legal copy of the supported pristine executable, then run:
 
 ```powershell
-$env:RAILROADS_TEST_ORIGINAL = "C:\path\to\RailRoads.exe"
+$env:RAILROAD_PATCHER_TEST_ORIGINAL = "C:\path\to\RailRoads.exe"
 cargo test --locked --test verified_steam -- --ignored --nocapture
 ```
 
-The test checks the original size and SHA-256, verifies the four legacy profile hashes, generates and detects all eight independent patch selections, validates PE checksums and LAA flags, and confirms that the empty selection reproduces the pristine bytes exactly. Expected legacy hashes are listed in [the reverse-engineering notes](reverse-engineering.md).
+The test checks the original size and SHA-256, verifies expected output hashes, generates and detects all eight independent patch selections, validates PE checksums and LAA flags, and confirms that the empty selection reproduces the pristine bytes exactly. Expected hashes are listed in [the reverse-engineering notes](reverse-engineering.md).
 
 Do not commit the executable, test output, archives, backups, or crash dumps.
 
@@ -28,10 +28,10 @@ Do not commit the executable, test output, archives, backups, or crash dumps.
 
 Cross-compilation and automated tests cannot validate the Win32 layout, Windows file replacement, DLL/asset resolution, game startup, or stability. Perform these tests on Windows 11, first with a standard non-elevated user:
 
-1. Start Steam and confirm the supported original size and hash with `railroads-companion inspect`.
+1. Start Steam and confirm the supported original size and hash with `railroad-patcher inspect`.
 2. Open the GUI without arguments. Test Steam detection, manual folder entry, **Refresh**, control alignment, and readable status/error text.
 3. Confirm that **Launch game** starts the executable from the game folder without requesting elevation. A reported process ID alone is not proof of successful game startup; confirm that the game actually reaches its menu.
-4. Close the game. Select only `laa`, choose **Apply selected**, and confirm that `RailRoads.exe.railroads-companion-backup` is created beside the executable and matches the supported pristine SHA-256.
+4. Close the game. Select only `laa`, choose **Apply selected**, and confirm that `RailRoads.exe.railroad-patcher-backup` is created beside the executable and matches the supported pristine SHA-256.
 5. Confirm that the patched executable has the expected hash and that **Launch game** starts it from the game folder. Play a normal session and test saving and loading.
 6. Close the game. Enable each experimental patch independently, applying and launching one at a time rather than starting with all patches enabled.
 7. Starting from all patches enabled, uncheck one patch at a time and choose **Apply selected**. After each application, confirm that only the requested module is removed, the other selections remain, and the backup hash is unchanged.

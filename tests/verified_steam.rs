@@ -1,16 +1,16 @@
-use railroads_companion::patch::{
+use railroad_patcher::patch::{
     apply_profile, apply_selection, detect_selection, inspect_executable, sha256_hex,
     verify_profile, verify_selection, PatchModule, PatchProfile, PatchSelection,
     SUPPORTED_ORIGINAL_SHA256, SUPPORTED_ORIGINAL_SIZE,
 };
-use railroads_companion::pe::PeImage;
+use railroad_patcher::pe::PeImage;
 use std::fs;
 
 #[test]
-#[ignore = "requires RAILROADS_TEST_ORIGINAL to point to the verified Steam RailRoads.exe"]
+#[ignore = "requires RAILROAD_PATCHER_TEST_ORIGINAL to point to the verified Steam RailRoads.exe"]
 fn verified_steam_profiles_match_independent_hashes() {
-    let path = std::env::var("RAILROADS_TEST_ORIGINAL")
-        .expect("set RAILROADS_TEST_ORIGINAL to the verified Steam RailRoads.exe");
+    let path = std::env::var("RAILROAD_PATCHER_TEST_ORIGINAL")
+        .expect("set RAILROAD_PATCHER_TEST_ORIGINAL to the verified Steam RailRoads.exe");
     let original = fs::read(path).expect("read the verified original executable");
     assert_eq!(original.len(), SUPPORTED_ORIGINAL_SIZE);
     assert_eq!(sha256_hex(&original), SUPPORTED_ORIGINAL_SHA256);
