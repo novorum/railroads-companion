@@ -708,7 +708,9 @@ mod tests {
             line!()
         ));
         let (original, hash) = installation(&root);
-        let backup = root.join(COMPATIBILITY_BACKUP_FILE_NAME);
+        let backup = fs::canonicalize(&root)
+            .unwrap()
+            .join(COMPATIBILITY_BACKUP_FILE_NAME);
         fs::write(&backup, &original).unwrap();
         let selection = PatchSelection::NONE.with(crate::patch::PatchModule::Laa, true);
 
