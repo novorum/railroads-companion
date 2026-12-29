@@ -187,7 +187,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "railroads-companion"
+name = "railroad-patcher"
 version = "0.2.0"
 dependencies = [
  "sha2",

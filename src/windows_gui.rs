@@ -1,9 +1,9 @@
-use railroads_companion::launcher::{
+use railroad_patcher::launcher::{
     apply_patches, detect_steam_game, inspect_installation, launch_game, restore_original,
     InstallationStatus,
 };
-use railroads_companion::patch::{PatchModule, PatchSelection};
-use railroads_companion::Result;
+use railroad_patcher::patch::{PatchModule, PatchSelection};
+use railroad_patcher::Result;
 use std::ffi::{c_void, OsString};
 use std::os::windows::ffi::OsStringExt;
 use std::path::Path;
@@ -42,7 +42,7 @@ pub fn run() -> Result<()> {
         if instance.is_null() {
             return Err(std::io::Error::last_os_error().into());
         }
-        let class_name = wide("RailroadsCompanionWindow");
+        let class_name = wide("RailroadPatcherWindow");
         let window_class = WNDCLASSW {
             style: 0,
             lpfnWndProc: Some(window_proc),
@@ -58,7 +58,7 @@ pub fn run() -> Result<()> {
         if RegisterClassW(&window_class) == 0 {
             return Err(std::io::Error::last_os_error().into());
         }
-        let title = wide("Railroads Companion");
+        let title = wide("Railroad Patcher");
         let window = CreateWindowExW(
             0,
             class_name.as_ptr(),
@@ -506,7 +506,7 @@ unsafe fn set_status(window: HWND, text: &str) {
 unsafe fn show_error(window: HWND, message: &str) {
     set_status(window, message);
     let message = wide(message);
-    let title = wide("Railroads Companion");
+    let title = wide("Railroad Patcher");
     MessageBoxW(
         window,
         message.as_ptr(),
