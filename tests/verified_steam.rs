@@ -1,5 +1,6 @@
 use railroads_companion::patch::{
-    apply_profile, inspect_executable, sha256_hex, verify_profile, PatchProfile,
+    apply_profile, apply_selection, detect_selection, inspect_executable, sha256_hex,
+    verify_profile, verify_selection, PatchModule, PatchProfile, PatchSelection,
     SUPPORTED_ORIGINAL_SHA256, SUPPORTED_ORIGINAL_SIZE,
 };
 use railroads_companion::pe::PeImage;
@@ -27,5 +28,35 @@ fn verified_steam_profiles_match_independent_hashes() {
             .unwrap()
             .is_large_address_aware(&output)
             .unwrap());
+    }
+
+    for bits in 0..8 {
+        let selection = PatchSelection::from_bits(bits);
+        let output = apply_selection(&original, selection).unwrap();
+        assert_eq!(output.len(), SUPPORTED_ORIGINAL_SIZE);
+        assert_eq!(
+            detect_selection(&original, &output).unwrap(),
+            Some(selection),
+            "selection {:02x} was not detected",
+            selection.bits()
+        );
+        assert_eq!(
+            verify_selection(&original, &output, selection).unwrap(),
+            sha256_hex(&output)
+        );
+        assert_eq!(
+            PeImage::parse(&output)
+                .unwrap()
+                .is_large_address_aware(&output)
+                .unwrap(),
+            selection.contains(PatchModule::Laa),
+            "unexpected LAA state for selection {:02x}",
+            selection.bits()
+        );
+        assert_eq!(
+            apply_selection(&original, PatchSelection::NONE).unwrap(),
+            original,
+            "NONE did not reproduce the pristine executable"
+        );
     }
 }

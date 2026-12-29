@@ -15,6 +15,105 @@ pub const COMBINED_SHA256: &str =
     "79f873704d38b80fb68b9e70bae5ba78682a8290c5c5e9f144eca92762ec73da";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PatchModule {
+    Laa,
+    MemoryThreshold,
+    RippleCleanup,
+}
+
+impl PatchModule {
+    pub const ALL: [Self; 3] = [Self::Laa, Self::MemoryThreshold, Self::RippleCleanup];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Laa => "laa",
+            Self::MemoryThreshold => "memory-threshold",
+            Self::RippleCleanup => "ripple-cleanup",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Laa => "Large Address Aware (stable)",
+            Self::MemoryThreshold => "Minimal reaper threshold changes (experimental)",
+            Self::RippleCleanup => "Bridge ripple cleanup (experimental)",
+        }
+    }
+
+    pub fn is_experimental(self) -> bool {
+        self != Self::Laa
+    }
+
+    fn bit(self) -> u8 {
+        match self {
+            Self::Laa => 1,
+            Self::MemoryThreshold => 2,
+            Self::RippleCleanup => 4,
+        }
+    }
+}
+
+impl FromStr for PatchModule {
+    type Err = Error;
+
+    fn from_str(value: &str) -> Result<Self> {
+        match value {
+            "laa" => Ok(Self::Laa),
+            "memory-threshold" => Ok(Self::MemoryThreshold),
+            "ripple-cleanup" => Ok(Self::RippleCleanup),
+            _ => Err(Error::InvalidArgument(format!(
+                "unknown patch {value:?}; expected laa, memory-threshold, or ripple-cleanup"
+            ))),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PatchSelection(u8);
+
+impl PatchSelection {
+    pub const NONE: Self = Self(0);
+    pub const ALL: Self = Self(7);
+
+    pub fn from_bits(bits: u8) -> Self {
+        Self(bits & 7)
+    }
+
+    pub fn bits(self) -> u8 {
+        self.0
+    }
+
+    pub fn contains(self, module: PatchModule) -> bool {
+        self.0 & module.bit() != 0
+    }
+
+    pub fn with(self, module: PatchModule, enabled: bool) -> Self {
+        if enabled {
+            Self(self.0 | module.bit())
+        } else {
+            Self(self.0 & !module.bit())
+        }
+    }
+
+    pub fn is_experimental(self) -> bool {
+        self.0 & 6 != 0
+    }
+
+    pub fn description(self) -> String {
+        let names: Vec<&str> = PatchModule::ALL
+            .into_iter()
+            .filter(|module| self.contains(*module))
+            .map(PatchModule::as_str)
+            .collect();
+        if names.is_empty() {
+            "none (original)".into()
+        } else {
+            names.join(" + ")
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PatchProfile {
     Laa,
     MemoryThreshold,
@@ -58,6 +157,19 @@ impl PatchProfile {
             Self::MemoryThreshold => MEMORY_THRESHOLD_SHA256,
             Self::RippleCleanup => RIPPLE_CLEANUP_SHA256,
             Self::Combined => COMBINED_SHA256,
+        }
+    }
+
+    pub fn selection(self) -> PatchSelection {
+        match self {
+            Self::Laa => PatchSelection::NONE.with(PatchModule::Laa, true),
+            Self::MemoryThreshold => PatchSelection::NONE
+                .with(PatchModule::Laa, true)
+                .with(PatchModule::MemoryThreshold, true),
+            Self::RippleCleanup => PatchSelection::NONE
+                .with(PatchModule::Laa, true)
+                .with(PatchModule::RippleCleanup, true),
+            Self::Combined => PatchSelection::ALL,
         }
     }
 }
@@ -184,31 +296,45 @@ pub fn inspect_executable(data: &[u8]) -> Result<Inspection> {
 }
 
 pub fn apply_profile(original: &[u8], profile: PatchProfile) -> Result<Vec<u8>> {
-    apply_profile_with_baseline(
-        original,
-        profile,
-        SUPPORTED_ORIGINAL_SIZE,
-        SUPPORTED_ORIGINAL_SHA256,
-    )
+    apply_selection(original, profile.selection())
 }
 
+#[cfg(test)]
 fn apply_profile_with_baseline(
     original: &[u8],
     profile: PatchProfile,
     expected_size: usize,
     expected_hash: &str,
 ) -> Result<Vec<u8>> {
-    let actual_hash = sha256_hex(original);
-    if original.len() != expected_size || actual_hash != expected_hash {
-        return Err(Error::UnsupportedExecutable(format!(
-            "expected size {expected_size} and SHA-256 {expected_hash}, got size {} and SHA-256 {actual_hash}",
-            original.len()
-        )));
+    apply_selection_with_baseline(original, profile.selection(), expected_size, expected_hash)
+}
+
+pub fn apply_selection(original: &[u8], selection: PatchSelection) -> Result<Vec<u8>> {
+    apply_selection_with_baseline(
+        original,
+        selection,
+        SUPPORTED_ORIGINAL_SIZE,
+        SUPPORTED_ORIGINAL_SHA256,
+    )
+}
+
+pub(crate) fn apply_selection_with_baseline(
+    original: &[u8],
+    selection: PatchSelection,
+    expected_size: usize,
+    expected_hash: &str,
+) -> Result<Vec<u8>> {
+    let pe = validated_pe(original, expected_size, expected_hash)?;
+    apply_validated(original, selection, &pe)
+}
+
+fn apply_validated(original: &[u8], selection: PatchSelection, pe: &PeImage) -> Result<Vec<u8>> {
+    if selection == PatchSelection::NONE {
+        return Ok(original.to_vec());
     }
-    let pe = PeImage::parse(original)?;
-    verify_virtual_addresses(&pe, original, profile)?;
+    verify_virtual_addresses(pe, original, selection)?;
     let mut output = original.to_vec();
-    for patch in patches_for(profile) {
+    for patch in patches_for(selection) {
         let end = patch
             .offset
             .checked_add(patch.expected.len())
@@ -225,16 +351,34 @@ fn apply_profile_with_baseline(
     Ok(output)
 }
 
-pub fn verify_profile(original: &[u8], patched: &[u8], profile: PatchProfile) -> Result<String> {
-    verify_profile_with_baseline(
-        original,
-        patched,
-        profile,
-        SUPPORTED_ORIGINAL_SIZE,
-        SUPPORTED_ORIGINAL_SHA256,
-    )
+fn validated_pe(original: &[u8], expected_size: usize, expected_hash: &str) -> Result<PeImage> {
+    let actual_hash = sha256_hex(original);
+    if original.len() != expected_size || actual_hash != expected_hash {
+        return Err(Error::UnsupportedExecutable(format!(
+            "expected size {expected_size} and SHA-256 {expected_hash}, got size {} and SHA-256 {actual_hash}",
+            original.len()
+        )));
+    }
+    PeImage::parse(original)
 }
 
+pub(crate) fn validate_original_with_baseline(
+    original: &[u8],
+    expected_size: usize,
+    expected_hash: &str,
+) -> Result<()> {
+    validated_pe(original, expected_size, expected_hash).map(|_| ())
+}
+
+pub fn validate_original(original: &[u8]) -> Result<()> {
+    validate_original_with_baseline(original, SUPPORTED_ORIGINAL_SIZE, SUPPORTED_ORIGINAL_SHA256)
+}
+
+pub fn verify_profile(original: &[u8], patched: &[u8], profile: PatchProfile) -> Result<String> {
+    verify_selection(original, patched, profile.selection())
+}
+
+#[cfg(test)]
 fn verify_profile_with_baseline(
     original: &[u8],
     patched: &[u8],
@@ -242,57 +386,109 @@ fn verify_profile_with_baseline(
     expected_size: usize,
     expected_hash: &str,
 ) -> Result<String> {
-    let expected = apply_profile_with_baseline(original, profile, expected_size, expected_hash)?;
+    verify_selection_with_baseline(
+        original,
+        patched,
+        profile.selection(),
+        expected_size,
+        expected_hash,
+    )
+}
+
+pub fn verify_selection(
+    original: &[u8],
+    patched: &[u8],
+    selection: PatchSelection,
+) -> Result<String> {
+    verify_selection_with_baseline(
+        original,
+        patched,
+        selection,
+        SUPPORTED_ORIGINAL_SIZE,
+        SUPPORTED_ORIGINAL_SHA256,
+    )
+}
+
+pub(crate) fn verify_selection_with_baseline(
+    original: &[u8],
+    patched: &[u8],
+    selection: PatchSelection,
+    expected_size: usize,
+    expected_hash: &str,
+) -> Result<String> {
+    let expected =
+        apply_selection_with_baseline(original, selection, expected_size, expected_hash)?;
     if patched != expected {
         return Err(Error::InvalidOutput(format!(
-            "bytes do not match the {} profile",
-            profile.as_str()
+            "bytes do not match the {} selection",
+            selection.description()
         )));
     }
-    let pe = PeImage::parse(patched)?;
-    let stored_checksum = read_u32(patched, pe.checksum_offset())?;
-    let computed_checksum = checksum(patched, pe.checksum_offset())?;
-    if stored_checksum != computed_checksum {
-        return Err(Error::InvalidOutput(format!(
-            "checksum is {stored_checksum:#x}, expected {computed_checksum:#x}"
-        )));
+    if selection != PatchSelection::NONE {
+        let pe = PeImage::parse(patched)?;
+        let stored_checksum = read_u32(patched, pe.checksum_offset())?;
+        let computed_checksum = checksum(patched, pe.checksum_offset())?;
+        if stored_checksum != computed_checksum {
+            return Err(Error::InvalidOutput(format!(
+                "checksum is {stored_checksum:#x}, expected {computed_checksum:#x}"
+            )));
+        }
     }
     Ok(sha256_hex(patched))
 }
 
-fn patches_for(profile: PatchProfile) -> Vec<Patch> {
-    let mut patches = vec![LAA];
-    if matches!(
-        profile,
-        PatchProfile::MemoryThreshold | PatchProfile::Combined
-    ) {
+pub fn detect_selection(original: &[u8], candidate: &[u8]) -> Result<Option<PatchSelection>> {
+    detect_selection_with_baseline(
+        original,
+        candidate,
+        SUPPORTED_ORIGINAL_SIZE,
+        SUPPORTED_ORIGINAL_SHA256,
+    )
+}
+
+pub(crate) fn detect_selection_with_baseline(
+    original: &[u8],
+    candidate: &[u8],
+    expected_size: usize,
+    expected_hash: &str,
+) -> Result<Option<PatchSelection>> {
+    let pe = validated_pe(original, expected_size, expected_hash)?;
+    if candidate.len() != original.len() {
+        return Ok(None);
+    }
+    for bits in 0..8 {
+        let selection = PatchSelection::from_bits(bits);
+        if candidate == apply_validated(original, selection, &pe)? {
+            return Ok(Some(selection));
+        }
+    }
+    Ok(None)
+}
+
+fn patches_for(selection: PatchSelection) -> Vec<Patch> {
+    let mut patches = Vec::new();
+    if selection.contains(PatchModule::Laa) {
+        patches.push(LAA);
+    }
+    if selection.contains(PatchModule::MemoryThreshold) {
         patches.extend(MEMORY_BRANCHES);
     }
-    if matches!(
-        profile,
-        PatchProfile::RippleCleanup | PatchProfile::Combined
-    ) {
+    if selection.contains(PatchModule::RippleCleanup) {
         patches.extend(RIPPLE_PATCHES);
     }
     patches
 }
 
-fn verify_virtual_addresses(pe: &PeImage, data: &[u8], profile: PatchProfile) -> Result<()> {
+fn verify_virtual_addresses(pe: &PeImage, data: &[u8], selection: PatchSelection) -> Result<()> {
     let mut addresses = Vec::new();
-    if matches!(
-        profile,
-        PatchProfile::MemoryThreshold | PatchProfile::Combined
-    ) {
+    if selection.contains(PatchModule::MemoryThreshold) {
         addresses.extend([
             (0x006a_ee9f, 0x2a_ee9f, 6),
             (0x006a_ef8e, 0x2a_ef8e, 6),
             (0x006a_f050, 0x2a_f050, 2),
         ]);
     }
-    if matches!(
-        profile,
-        PatchProfile::RippleCleanup | PatchProfile::Combined
-    ) {
+    if selection.contains(PatchModule::RippleCleanup) {
         addresses.extend([(0x0089_6ee0, 0x49_6ee0, 6), (0x009d_e720, 0x5d_e720, 146)]);
     }
     for (virtual_address, expected_offset, length) in addresses {
@@ -307,10 +503,7 @@ fn verify_virtual_addresses(pe: &PeImage, data: &[u8], profile: PatchProfile) ->
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::pe::read_u16;
-
+pub(crate) fn fixture() -> Vec<u8> {
     fn put_u16(data: &mut [u8], offset: usize, value: u16) {
         data[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
     }
@@ -319,27 +512,31 @@ mod tests {
         data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
     }
 
-    fn fixture() -> Vec<u8> {
-        let mut data = vec![0u8; 0x60_0000];
-        data[0..2].copy_from_slice(b"MZ");
-        put_u32(&mut data, 0x3c, 0x138);
-        data[0x138..0x13c].copy_from_slice(b"PE\0\0");
-        put_u16(&mut data, 0x138 + 6, 1);
-        put_u16(&mut data, 0x138 + 20, 0xe0);
-        put_u16(&mut data, 0x14e, 0x010f);
-        put_u16(&mut data, 0x150, 0x10b);
-        put_u32(&mut data, 0x150 + 28, 0x40_0000);
-        data[0x230..0x235].copy_from_slice(b".text");
-        put_u32(&mut data, 0x238, 0x5d_d71d);
-        put_u32(&mut data, 0x23c, 0x1000);
-        put_u32(&mut data, 0x240, 0x5d_f000);
-        put_u32(&mut data, 0x244, 0x1000);
-        data[0x2aeea0] = 0x85;
-        data[0x2aef8f] = 0x85;
-        data[0x2af050] = 0x75;
-        data[0x496ee0..0x496ee6].copy_from_slice(RIPPLE_HOOK.expected);
-        data
-    }
+    let mut data = vec![0u8; 0x60_0000];
+    data[0..2].copy_from_slice(b"MZ");
+    put_u32(&mut data, 0x3c, 0x138);
+    data[0x138..0x13c].copy_from_slice(b"PE\0\0");
+    put_u16(&mut data, 0x138 + 6, 1);
+    put_u16(&mut data, 0x138 + 20, 0xe0);
+    put_u16(&mut data, 0x14e, 0x010f);
+    put_u16(&mut data, 0x150, 0x10b);
+    put_u32(&mut data, 0x150 + 28, 0x40_0000);
+    data[0x230..0x235].copy_from_slice(b".text");
+    put_u32(&mut data, 0x238, 0x5d_d71d);
+    put_u32(&mut data, 0x23c, 0x1000);
+    put_u32(&mut data, 0x240, 0x5d_f000);
+    put_u32(&mut data, 0x244, 0x1000);
+    data[0x2aeea0] = 0x85;
+    data[0x2aef8f] = 0x85;
+    data[0x2af050] = 0x75;
+    data[0x496ee0..0x496ee6].copy_from_slice(RIPPLE_HOOK.expected);
+    data
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pe::read_u16;
 
     fn apply_fixture(data: &[u8], profile: PatchProfile) -> Result<Vec<u8>> {
         let hash = sha256_hex(data);
@@ -442,5 +639,55 @@ mod tests {
         assert_eq!(read_u16(&original, 0x14e).unwrap(), 0x010f);
         assert_eq!(pe.image_base(), 0x40_0000);
         assert_eq!(pe.sections().len(), 1);
+    }
+
+    #[test]
+    fn independent_selections_are_detectable_and_reversible() {
+        let original = fixture();
+        let hash = sha256_hex(&original);
+        for bits in 0..8 {
+            let selection = PatchSelection::from_bits(bits);
+            let output =
+                apply_selection_with_baseline(&original, selection, original.len(), &hash).unwrap();
+            assert_eq!(
+                detect_selection_with_baseline(&original, &output, original.len(), &hash).unwrap(),
+                Some(selection)
+            );
+            assert_eq!(
+                verify_selection_with_baseline(
+                    &original,
+                    &output,
+                    selection,
+                    original.len(),
+                    &hash,
+                )
+                .unwrap(),
+                sha256_hex(&output)
+            );
+            assert_eq!(
+                apply_selection_with_baseline(
+                    &original,
+                    PatchSelection::NONE,
+                    original.len(),
+                    &hash
+                )
+                .unwrap(),
+                original
+            );
+        }
+    }
+
+    #[test]
+    fn detection_rejects_an_unrecognized_executable() {
+        let original = fixture();
+        let hash = sha256_hex(&original);
+        let mut candidate =
+            apply_selection_with_baseline(&original, PatchSelection::ALL, original.len(), &hash)
+                .unwrap();
+        candidate[0x1000] ^= 1;
+        assert_eq!(
+            detect_selection_with_baseline(&original, &candidate, original.len(), &hash).unwrap(),
+            None
+        );
     }
 }

@@ -1,18 +1,21 @@
-#![cfg_attr(windows, windows_subsystem = "windows")]
+#![windows_subsystem = "windows"]
 
-#[cfg(windows)]
+#[cfg(not(windows))]
+compile_error!("Railroads Companion supports Windows only.");
+
 mod windows_gui;
 
-use railroads_companion::launcher::{launch_game, patch_file};
-use railroads_companion::patch::{inspect_executable, PatchProfile};
+use railroads_companion::launcher::{
+    apply_patches, inspect_installation, launch_game, patch_file, restore_original, PatchReport,
+};
+use railroads_companion::patch::{inspect_executable, PatchModule, PatchProfile, PatchSelection};
 use railroads_companion::{Error, Result};
 use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 fn main() {
-    #[cfg(windows)]
     attach_parent_console();
     if let Err(error) = run() {
         eprintln!("error: {error}");
@@ -23,13 +26,7 @@ fn main() {
 fn run() -> Result<()> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if args.is_empty() {
-        #[cfg(windows)]
         return windows_gui::run();
-        #[cfg(not(windows))]
-        {
-            print_help();
-            return Ok(());
-        }
     }
     let command = args[0].to_string_lossy();
     match command.as_ref() {
@@ -37,8 +34,20 @@ fn run() -> Result<()> {
             require_length(&args, 2, "inspect <RailRoads.exe>")?;
             inspect(&PathBuf::from(&args[1]))
         }
+        "status" => {
+            require_length(&args, 2, "status <game-folder>")?;
+            status(&PathBuf::from(&args[1]))
+        }
+        "apply" => apply(&args),
+        "restore" => {
+            require_length(&args, 2, "restore <game-folder>")?;
+            restore(&PathBuf::from(&args[1]))
+        }
         "patch" => patch(&args),
-        "launch" => launch(&args),
+        "launch" => {
+            require_length(&args, 2, "launch <game-folder>")?;
+            launch(&PathBuf::from(&args[1]))
+        }
         "help" | "--help" | "-h" => {
             print_help();
             Ok(())
@@ -76,6 +85,106 @@ fn inspect(path: &PathBuf) -> Result<()> {
     Ok(())
 }
 
+fn status(game_dir: &Path) -> Result<()> {
+    let status = inspect_installation(game_dir)?;
+    println!("Game folder: {}", status.game_dir.display());
+    println!("Executable: {}", status.executable.display());
+    println!("Current SHA-256: {}", status.current_sha256);
+    match status.selection {
+        Some(selection) => println!("Current patches: {}", selection.description()),
+        None => println!("Current patches: unrecognized executable"),
+    }
+    println!("Backup: {}", status.backup.display());
+    println!("Backup exists: {}", yes_no(status.backup_exists));
+    println!("Backup valid: {}", yes_no(status.backup_valid));
+    if let Some(ref hash) = status.backup_sha256 {
+        println!("Backup SHA-256: {hash}");
+    }
+    if let Some(ref hash) = status.original_sha256 {
+        println!("Pristine original SHA-256: {hash}");
+    }
+    println!("Ready for patching: {}", yes_no(status.is_ready()));
+    println!("Restore available: {}", yes_no(status.can_restore()));
+    Ok(())
+}
+
+fn apply(args: &[OsString]) -> Result<()> {
+    if args.len() < 2 {
+        return Err(Error::InvalidArgument(
+            "usage: apply <game-folder> --patch <name> [--patch <name> ...] (or --profile <name>)"
+                .into(),
+        ));
+    }
+    let game_dir = PathBuf::from(&args[1]);
+    let mut selection = PatchSelection::NONE;
+    let mut patch_specified = false;
+    let mut profile_specified = false;
+    let mut index = 2;
+    while index < args.len() {
+        match args[index].to_string_lossy().as_ref() {
+            "--patch" => {
+                if profile_specified {
+                    return Err(Error::InvalidArgument(
+                        "--patch cannot be combined with --profile".into(),
+                    ));
+                }
+                let value = args
+                    .get(index + 1)
+                    .ok_or_else(|| Error::InvalidArgument("--patch requires a name".into()))?;
+                let module = PatchModule::from_str(&value.to_string_lossy())?;
+                selection = selection.with(module, true);
+                patch_specified = true;
+                index += 2;
+            }
+            "--profile" => {
+                if patch_specified || profile_specified {
+                    return Err(Error::InvalidArgument(
+                        "--profile cannot be combined with --patch or repeated".into(),
+                    ));
+                }
+                let value = args
+                    .get(index + 1)
+                    .ok_or_else(|| Error::InvalidArgument("--profile requires a name".into()))?;
+                let profile = PatchProfile::from_str(&value.to_string_lossy())?;
+                selection = profile.selection();
+                profile_specified = true;
+                index += 2;
+            }
+            value => {
+                return Err(Error::InvalidArgument(format!(
+                    "unexpected apply argument {value:?}"
+                )))
+            }
+        }
+    }
+    if !patch_specified && !profile_specified {
+        return Err(Error::InvalidArgument(
+            "specify at least one --patch or one --profile; use restore to remove all patches"
+                .into(),
+        ));
+    }
+    warn_if_experimental(selection);
+    let report = apply_patches(&game_dir, selection)?;
+    print_report(&report);
+    Ok(())
+}
+
+fn restore(game_dir: &Path) -> Result<()> {
+    let report = restore_original(game_dir)?;
+    print_report(&report);
+    Ok(())
+}
+
+fn launch(game_dir: &Path) -> Result<()> {
+    let report = launch_game(game_dir)?;
+    println!("Started process {}", report.process_id);
+    println!("Executable: {}", report.executable.display());
+    println!("Working directory: {}", report.working_directory.display());
+    println!("Patches: {}", report.selection.description());
+    println!("SHA-256: {}", report.sha256);
+    Ok(())
+}
+
 fn patch(args: &[OsString]) -> Result<()> {
     if args.len() < 3 {
         return Err(Error::InvalidArgument(
@@ -90,54 +199,22 @@ fn patch(args: &[OsString]) -> Result<()> {
             "unexpected patch arguments: {remaining:?}"
         )));
     }
-    warn_if_experimental(profile);
+    warn_if_experimental(profile.selection());
     let hash = patch_file(&input, &output, profile)?;
     println!("Profile: {} ({})", profile.as_str(), profile.description());
     println!("Output: {}", output.display());
     println!("SHA-256: {hash}");
-    println!("Original executable was not modified.");
+    println!("Input executable was not modified.");
     Ok(())
 }
 
-fn launch(args: &[OsString]) -> Result<()> {
-    if args.len() < 2 {
-        return Err(Error::InvalidArgument(
-            "usage: launch <game-folder> [--profile <name>] [--original]".into(),
-        ));
-    }
-    let game_dir = PathBuf::from(&args[1]);
-    let mut original = false;
-    let mut profile = PatchProfile::Laa;
-    let mut index = 2;
-    while index < args.len() {
-        match args[index].to_string_lossy().as_ref() {
-            "--original" => {
-                original = true;
-                index += 1;
-            }
-            "--profile" => {
-                let value = args
-                    .get(index + 1)
-                    .ok_or_else(|| Error::InvalidArgument("--profile requires a name".into()))?;
-                profile = PatchProfile::from_str(&value.to_string_lossy())?;
-                index += 2;
-            }
-            value => {
-                return Err(Error::InvalidArgument(format!(
-                    "unexpected launch argument {value:?}"
-                )))
-            }
-        }
-    }
-    if !original {
-        warn_if_experimental(profile);
-    }
-    let report = launch_game(&game_dir, profile, original)?;
-    println!("Started process {}", report.process_id);
+fn print_report(report: &PatchReport) {
     println!("Executable: {}", report.executable.display());
-    println!("Working directory: {}", report.working_directory.display());
+    println!("Backup: {}", report.backup.display());
+    println!("Patches: {}", report.selection.description());
     println!("SHA-256: {}", report.sha256);
-    Ok(())
+    println!("Backup created: {}", yes_no(report.backup_created));
+    println!("Executable changed: {}", yes_no(report.changed));
 }
 
 fn parse_profile(args: &[OsString]) -> Result<(PatchProfile, &[OsString])> {
@@ -156,12 +233,20 @@ fn parse_profile(args: &[OsString]) -> Result<(PatchProfile, &[OsString])> {
     ))
 }
 
-fn warn_if_experimental(profile: PatchProfile) {
-    if profile.is_experimental() {
+fn warn_if_experimental(selection: PatchSelection) {
+    if selection.is_experimental() {
         eprintln!(
-            "warning: {} is experimental and has not been runtime-validated",
-            profile.as_str()
+            "warning: {} includes experimental patches that have not been runtime-validated",
+            selection.description()
         );
+    }
+}
+
+fn yes_no(value: bool) -> &'static str {
+    if value {
+        "yes"
+    } else {
+        "no"
     }
 }
 
@@ -177,18 +262,26 @@ fn print_help() {
     println!();
     println!("Usage:");
     println!("  railroads-companion inspect <RailRoads.exe>");
+    println!("  railroads-companion status <game-folder>");
+    println!("  railroads-companion apply <game-folder> --patch <name> [--patch <name> ...]");
+    println!("  railroads-companion apply <game-folder> --profile <name>");
+    println!("  railroads-companion restore <game-folder>");
+    println!("  railroads-companion launch <game-folder>");
     println!("  railroads-companion patch <input.exe> <output.exe> [--profile <name>]");
-    println!("  railroads-companion launch <game-folder> [--profile <name>] [--original]");
     println!();
-    println!("Profiles:");
+    println!("Patches (can be enabled independently):");
+    for module in PatchModule::ALL {
+        println!("  {:18} {}", module.as_str(), module.description());
+    }
+    println!();
+    println!("Legacy profiles for the non-destructive patch command:");
     for profile in PatchProfile::ALL {
         println!("  {:18} {}", profile.as_str(), profile.description());
     }
     println!();
-    println!("With no arguments on Windows, the native launcher window opens.");
+    println!("With no arguments, the native Windows patcher window opens.");
 }
 
-#[cfg(windows)]
 fn attach_parent_console() {
     use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
     if std::env::args_os().len() > 1 {
