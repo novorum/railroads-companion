@@ -149,7 +149,7 @@ pub fn read_u32(data: &[u8], offset: usize) -> Result<u32> {
 }
 
 pub fn checksum(data: &[u8], checksum_offset: usize) -> Result<u32> {
-    if checksum_offset % 4 != 0 || checksum_offset + 4 > data.len() {
+    if !checksum_offset.is_multiple_of(4) || checksum_offset + 4 > data.len() {
         return Err(Error::InvalidPe("invalid checksum field offset".into()));
     }
     let checksum_index = checksum_offset / 4;
