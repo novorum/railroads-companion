@@ -47,12 +47,12 @@ railroads-companion launch <game-folder> [--profile <name>] [--original]
 
 Profiles:
 
-| Profile | Status | Purpose |
-|---|---|---|
-| `laa` | Stable patch engine | Enables Large Address Aware without changing game code |
-| `memory-threshold` | Experimental | Changes three reaper threshold branches while preserving the original allocator |
-| `ripple-cleanup` | Experimental | Cleans up existing bridge ripple effects before rebuilding track visuals |
-| `combined` | Experimental | Enables both experimental modules |
+| Profile            | Status              | Purpose                                                                         |
+| ------------------ | ------------------- | ------------------------------------------------------------------------------- |
+| `laa`              | Stable patch engine | Enables Large Address Aware without changing game code                          |
+| `memory-threshold` | Experimental        | Changes three reaper threshold branches while preserving the original allocator |
+| `ripple-cleanup`   | Experimental        | Cleans up existing bridge ripple effects before rebuilding track visuals        |
+| `combined`         | Experimental        | Enables both experimental modules                                               |
 
 Experimental profiles display a warning and require confirmation in the GUI. Back up saves before testing them.
 
@@ -77,11 +77,3 @@ cargo check --target x86_64-pc-windows-gnu
 - [Testing and verified hashes](docs/testing.md)
 
 No game executable, archive, or other copyrighted game asset is stored in this repository.
-
-## Roadmap
-
-After the launcher and experimental modules pass on-device testing:
-
-1. Non-destructive custom-map profiles and isolation.
-2. Map import, download, activation, and conflict management.
-3. Reversible built-in terrain-editor support.
