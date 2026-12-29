@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build release
+        run: cargo build --release --locked
+
+      - name: Package release
+        id: package
+        shell: pwsh
+        run: |
+          $exe = "target\release\railroads-companion.exe"
+          $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
+          "$hash  railroads-companion.exe" | Set-Content -Encoding ascii "railroads-companion.exe.sha256"
+          $safeName = $env:GITHUB_REF_NAME -replace '[^A-Za-z0-9._-]', '-'
+          "artifact_name=railroads-companion-$safeName" >> $env:GITHUB_OUTPUT
+          $notes = @"
+          # Railroads Companion $env:GITHUB_REF_NAME
+
+          Early experimental release. The LAA patch engine is reproducible, but the GUI, per-user launch shim, and experimental profiles still require on-device Windows 11 validation.
+
+          ## Files
+
+          - railroads-companion.exe — native Windows launcher
+          - railroads-companion.exe.sha256 — SHA-256 checksum
+
+          ## Validation
+
+          - Linux and Windows formatting, Clippy, and tests
+          - Windows release build
+          - Optional verified Steam executable hash tests
+
+          Back up saves before testing experimental profiles. No game executable or game assets are included.
+          "@
+          $notes | Set-Content -Encoding utf8 "release-notes.md"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.artifact_name }}
+          path: |
+            target/release/railroads-companion.exe
+            railroads-companion.exe.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish prerelease
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME `
+            target/release/railroads-companion.exe `
+            railroads-companion.exe.sha256 `
+            --notes-file release-notes.md `
+            --prerelease `
+            --verify-tag

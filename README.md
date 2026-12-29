@@ -35,6 +35,10 @@ cargo build --release
 
 The executable is created at `target\release\railroads-companion.exe`.
 
+### Release workflow
+
+Maintainers can run the **Release** workflow manually from GitHub Actions to produce a downloadable artifact containing the executable and its SHA-256 checksum. Pushing a `v*` tag also publishes a GitHub prerelease with those files and validation notes. Ordinary pushes and merges do not publish releases.
+
 Double-click it to open the native launcher. Start Steam first for the Steam version, choose **Detect Steam** or enter the game folder manually, select **laa**, and choose **Play**. **Launch original** bypasses every patch.
 
 Command-line usage:
