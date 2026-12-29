@@ -1,6 +1,6 @@
 use railroads_companion::launcher::{detect_steam_game, launch_game};
 use railroads_companion::patch::PatchProfile;
-use railroads_companion::Result;
+use railroads_companion::{Error, Result};
 use std::ffi::{c_void, OsString};
 use std::os::windows::ffi::OsStringExt;
 use std::path::Path;
@@ -8,6 +8,7 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{GetStockObject, UpdateWindow, WHITE_BRUSH};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::SystemServices::SS_CENTERIMAGE;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetDlgItem, GetMessageW,
     GetWindowTextLengthW, GetWindowTextW, LoadCursorW, MessageBoxW, PostQuitMessage,
@@ -134,10 +135,10 @@ unsafe fn create_controls(window: HWND) {
             class: "STATIC",
             text: "Game folder:",
             x: 12,
-            y: 14,
-            width: 82,
-            height: 22,
-            style: WS_CHILD | WS_VISIBLE,
+            y: 10,
+            width: 88,
+            height: 25,
+            style: WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE,
             ..Default::default()
         },
     );
@@ -146,9 +147,9 @@ unsafe fn create_controls(window: HWND) {
         instance,
         ControlSpec {
             class: "EDIT",
-            x: 100,
+            x: 108,
             y: 10,
-            width: 450,
+            width: 442,
             height: 25,
             ex_style: WS_EX_CLIENTEDGE,
             style: WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL as u32,
@@ -178,10 +179,10 @@ unsafe fn create_controls(window: HWND) {
             class: "STATIC",
             text: "Profile:",
             x: 12,
-            y: 52,
-            width: 82,
-            height: 22,
-            style: WS_CHILD | WS_VISIBLE,
+            y: 47,
+            width: 88,
+            height: 25,
+            style: WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE,
             ..Default::default()
         },
     );
@@ -190,9 +191,9 @@ unsafe fn create_controls(window: HWND) {
         instance,
         ControlSpec {
             class: "COMBOBOX",
-            x: 100,
+            x: 108,
             y: 47,
-            width: 250,
+            width: 242,
             height: 120,
             style: WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_GROUP | CBS_DROPDOWNLIST as u32,
             id: IDC_PROFILE_COMBO,
@@ -337,7 +338,15 @@ unsafe fn launch_from_window(window: HWND, original: bool) {
                 report.sha256
             ),
         ),
-        Err(error) => show_error(window, &error.to_string()),
+        Err(error) => {
+            let message = match &error {
+                Error::UnsupportedExecutable(_) => format!(
+                    "{error}\r\n\r\nUse Launch original to bypass patching. Disc, localized, and already patched executables require separate analysis before support can be added."
+                ),
+                _ => error.to_string(),
+            };
+            show_error(window, &message);
+        }
     }
 }
 

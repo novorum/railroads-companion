@@ -23,7 +23,7 @@ Only this original Steam v1.100 executable is accepted:
 - Size: `7,669,736` bytes
 - SHA-256: `f487ecea6ede2f5bb42639b70c8aee32da9e8f6b9c3ab4e3ef8f8946efbc414f`
 
-Other Steam, disc, localized, and modified executables are refused until their byte layouts are analyzed and added explicitly.
+Other Steam, disc, localized, and modified executables are refused until their byte layouts are analyzed and added explicitly. If launch shows `Unsupported executable`, choose **Launch original** to bypass patching. Provide the executable's size and SHA-256 for compatibility analysis; unknown binaries are never patched automatically.
 
 ## Build and run
 
