@@ -1,6 +1,6 @@
 [package]
 name = "railroad-patcher"
-version = "0.2.0"
+version = "1.0.0"
 edition = "2021"
 description = "Portable backup, patch, and launch tools for Sid Meier's Railroads!"
 publish = false
