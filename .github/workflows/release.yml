@@ -37,12 +37,18 @@ jobs:
           $notes = @"
           # Railroad Patcher $env:GITHUB_REF_NAME
 
-          Early experimental Windows release. The patch engine is reproducible for all eight independent selections, but the GUI, in-place replacement, game startup, and experimental patches still require on-device Windows 11 validation.
+          Full Windows release for Sid Meier's Railroads! with verified backups, independent patch selection and revert, pristine restoration, and game-folder launching.
 
           ## Files
 
           - railroad-patcher.exe — native Windows patcher and launcher
           - railroad-patcher.exe.sha256 — SHA-256 checksum
+
+          ## Supported executable
+
+          Only the pristine Steam v1.100 executable is accepted:
+          - Size: 7,669,736 bytes
+          - SHA-256: f487ecea6ede2f5bb42639b70c8aee32da9e8f6b9c3ab4e3ef8f8946efbc414f
 
           ## Validation
 
@@ -50,7 +56,7 @@ jobs:
           - Windows release build
           - Optional verified Steam executable hash tests
 
-          The first changed Apply creates a verified backup beside RailRoads.exe. Patches can be enabled and reverted independently; Restore original retains the backup. Launching does not request elevation, but Apply and Restore need write access and may require administrator rights in a protected game folder. Back up saves before testing experimental patches. No game executable or game assets are included.
+          The first changed Apply creates a verified backup beside RailRoads.exe. Patches can be enabled and reverted independently; Restore original retains the backup. Launching does not request elevation, but Apply and Restore need write access and may require administrator rights in a protected game folder. Experimental patches remain opt-in and are not runtime-validated. Back up saves before testing them. No game executable or game assets are included.
           "@
           $notes | Set-Content -Encoding utf8 "release-notes.md"
 
@@ -64,7 +70,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish prerelease
+      - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
@@ -74,5 +80,4 @@ jobs:
             target/release/railroad-patcher.exe `
             railroad-patcher.exe.sha256 `
             --notes-file release-notes.md `
-            --prerelease `
             --verify-tag

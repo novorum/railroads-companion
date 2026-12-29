@@ -55,7 +55,7 @@ The executable is created at `target\release\railroad-patcher.exe`. Double-click
 
 ### Release workflow
 
-Maintainers can run the **Release** workflow manually from GitHub Actions to produce a downloadable artifact containing the Windows executable and its SHA-256 checksum. Pushing a `v*` tag also publishes a GitHub prerelease with those files and validation notes. Ordinary pushes and merges do not publish releases.
+Maintainers can run the **Release** workflow manually from GitHub Actions to produce a downloadable artifact containing the Windows executable and its SHA-256 checksum. Pushing a `v*` tag also publishes a full GitHub release with those files and validation notes. Ordinary pushes and merges do not publish releases.
 
 ## Command-line usage
 
