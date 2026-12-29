@@ -52,6 +52,12 @@ The memory-threshold module preserves the original allocator and changes only th
 
 The ripple hook's original bytes are `8b 83 7c 01 00 00`; its replacement is `e8 3b 78 14 00 90`. The helper bytes are held in `src/patch.rs` with exact original-byte guards.
 
+## Independent selections and legacy profiles
+
+The patcher represents LAA, memory-threshold, and ripple-cleanup as independent bits. It can generate and detect all eight combinations from the verified pristine original, including the empty selection, which returns the original bytes exactly. Applying a new selection always starts from that pristine original rather than modifying an already patched executable, so unchecking one module reverts only that module.
+
+The four legacy profiles remain available for compatibility with the non-destructive `patch` command and its established output hashes. `memory-threshold` and `ripple-cleanup` legacy profiles implicitly include LAA; the GUI and repeated `--patch` options do not implicitly enable it.
+
 ## Verified output hashes
 
 | Profile            | SHA-256                                                            |

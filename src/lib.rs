@@ -1,3 +1,6 @@
+#[cfg(not(windows))]
+compile_error!("Railroads Companion supports Windows only.");
+
 pub mod launcher;
 pub mod patch;
 pub mod pe;
@@ -10,7 +13,6 @@ pub enum Error {
     InvalidArgument(String),
     InvalidOutput(String),
     UnsupportedExecutable(String),
-    UnsupportedPlatform(String),
     GameNotFound(String),
     PatchMismatch { patch: &'static str, offset: usize },
     Io(std::io::Error),
@@ -26,9 +28,6 @@ impl fmt::Display for Error {
             }
             Self::UnsupportedExecutable(message) => {
                 write!(formatter, "Unsupported executable: {message}")
-            }
-            Self::UnsupportedPlatform(message) => {
-                write!(formatter, "Unsupported platform: {message}")
             }
             Self::GameNotFound(message) => write!(formatter, "Game not found: {message}"),
             Self::PatchMismatch { patch, offset } => {

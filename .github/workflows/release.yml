@@ -37,20 +37,20 @@ jobs:
           $notes = @"
           # Railroads Companion $env:GITHUB_REF_NAME
 
-          Early experimental release. The LAA patch engine is reproducible, but the GUI, per-user launch shim, and experimental profiles still require on-device Windows 11 validation.
+          Early experimental Windows release. The patch engine is reproducible for all eight independent selections, but the GUI, in-place replacement, game startup, and experimental patches still require on-device Windows 11 validation.
 
           ## Files
 
-          - railroads-companion.exe — native Windows launcher
+          - railroads-companion.exe — native Windows patcher and launcher
           - railroads-companion.exe.sha256 — SHA-256 checksum
 
           ## Validation
 
-          - Linux and Windows formatting, Clippy, and tests
+          - Windows formatting, Clippy, and tests
           - Windows release build
           - Optional verified Steam executable hash tests
 
-          Back up saves before testing experimental profiles. No game executable or game assets are included.
+          The first changed Apply creates a verified backup beside RailRoads.exe. Patches can be enabled and reverted independently; Restore original retains the backup. Launching does not request elevation, but Apply and Restore need write access and may require administrator rights in a protected game folder. Back up saves before testing experimental patches. No game executable or game assets are included.
           "@
           $notes | Set-Content -Encoding utf8 "release-notes.md"
 
