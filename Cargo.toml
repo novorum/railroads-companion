@@ -1,0 +1,25 @@
+[package]
+name = "railroads-companion"
+version = "0.1.0"
+edition = "2021"
+description = "Portable LAA launcher and experimental patch tools for Sid Meier's Railroads!"
+publish = false
+
+[dependencies]
+sha2 = "0.10"
+steamlocate = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
