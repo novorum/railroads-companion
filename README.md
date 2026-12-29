@@ -2,8 +2,6 @@
 
 A lightweight, native Windows patcher for *Sid Meier's Railroads!* with a verified backup, independently selectable fixes, and a non-elevated game launcher.
 
-> **Early draft:** the patch engine is verified against the supported Steam executable, including all eight patch combinations. The Win32 interface and in-place replacement still require on-device Windows 11 testing. Experimental patches have not been runtime-validated, and a successful process launch does not prove that the game starts correctly.
-
 ## Current features
 
 - Automatic Steam detection and manual game-folder entry.
